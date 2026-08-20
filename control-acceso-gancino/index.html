@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Control de Acceso - Teatro 3000 | Gancino</title>
+    <link rel="stylesheet" href="styles.css">
+    <!-- Librería para lectura de QR con cámara (ligera y confiable) -->
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <!-- Librería para generar QRs de prueba en pantalla -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+
+    <!-- Header Principal -->
+    <header class="header">
+        <div class="brand-section">
+            <div class="brand-icon">🚪</div>
+            <div class="brand-title">
+                <h1>Control de Acceso - Teatro Nacional</h1>
+                <p>Terminal de Validación de Boletos QR • <span class="author-badge">Módulo 4: Gancino</span></p>
+            </div>
+        </div>
+
+        <div class="header-status">
+            <div class="connection-mode" id="connection-indicator">
+                <span class="mode-dot"></span>
+                <span id="mode-text">Modo: Simulación Local</span>
+            </div>
+            <div class="clock" id="live-clock">00:00:00</div>
+        </div>
+    </header>
+
+    <!-- Barra de Métricas y Aforo del Teatro (3000 personas) -->
+    <section class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-header">
+                <span>AFORO EN VIVO (CAPACIDAD: 3,000)</span>
+                <span id="capacity-percent">0%</span>
+            </div>
+            <div class="stat-value" id="stat-aforo">0 / 3,000</div>
+            <div class="capacity-progress">
+                <div class="capacity-bar" id="capacity-bar"></div>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-header">
+                <span>INGRESOS VÁLIDOS</span>
+                <span style="color: var(--color-success);">🟢 OK</span>
+            </div>
+            <div class="stat-value" id="stat-validos" style="color: var(--color-success);">0</div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-header">
+                <span>DUPLICADOS / RECHAZADOS</span>
+                <span style="color: var(--color-error);">🔴 ALERTA</span>
+            </div>
+            <div class="stat-value" id="stat-rechazados" style="color: var(--color-error);">0</div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-header">
+                <span>TOTAL ESCANEOS</span>
+                <span style="color: var(--color-cyan);">⚡ TOTAL</span>
+            </div>
+            <div class="stat-value" id="stat-total">0</div>
+        </div>
+    </section>
+
+    <!-- Panel Central: Escáner y Resolución de Boleto -->
+    <main class="main-grid">
+        
+        <!-- Columna Izquierda: Escáner de Cámara + Entrada Manual -->
+        <section class="panel">
+            <div class="panel-title">
+                <span>📱 Escáner de Boletos</span>
+            </div>
+
+            <!-- Visor del Lector QR -->
+            <div class="scanner-wrapper">
+                <div id="qr-reader"></div>
+            </div>
+
+            <!-- Controles del Escáner -->
+            <div class="scanner-controls">
+                <button class="btn" id="btn-start-scan">
+                    <span>📷 Iniciar Cámara</span>
+                </button>
+                <button class="btn btn-secondary" id="btn-stop-scan" style="display: none;">
+                    <span>⏹️ Pausar Cámara</span>
+                </button>
+                <button class="btn btn-secondary" id="btn-switch-camera" style="display: none;">
+                    <span>🔄 Cambiar Cámara</span>
+                </button>
+            </div>
+
+            <!-- Entrada Manual de Código de Boleto -->
+            <div>
+                <p style="font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 0.4rem;">
+                    ¿QR dañado o pantalla ilegible? Ingrese el código manualmente:
+                </p>
+                <form id="form-manual-code" class="manual-input-box">
+                    <input type="text" id="manual-code-input" class="input-code" placeholder="Ej: TKT-3001" autocomplete="off" required />
+                    <button type="submit" class="btn btn-sm">Validar</button>
+                </form>
+            </div>
+
+            <!-- Opciones avanzadas / Switch de Backend Jhon -->
+            <div style="padding-top: 0.5rem; border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; color: var(--text-muted);">
+                <span>Fuente de datos:</span>
+                <button class="btn btn-sm btn-secondary" id="btn-toggle-source">
+                    🔄 Cambiar a API de Jhon
+                </button>
+            </div>
+        </section>
+
+        <!-- Columna Derecha: Tarjeta de Veredicto / Decisión + Bitácora -->
+        <section class="panel">
+            <div class="panel-title">
+                <span>🎯 Resultado de Validación</span>
+            </div>
+
+            <!-- Gran Tarjeta de Estado (Verde / Rojo / Amarillo) -->
+            <div class="decision-card idle" id="decision-card">
+                <div class="decision-icon" id="decision-icon">⏳</div>
+                <div class="decision-status" id="decision-status" style="color: var(--text-secondary);">ESPERANDO BOLETO</div>
+                <div class="decision-message" id="decision-message">Escanee un código QR o ingrese el ID del boleto para verificar el acceso.</div>
+
+                <!-- Detalle del Boleto Validado -->
+                <div class="ticket-details" id="ticket-details" style="display: none;">
+                    <div class="detail-item">
+                        <span class="detail-label">Titular</span>
+                        <span class="detail-value" id="detail-name">-</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Cédula / ID</span>
+                        <span class="detail-value" id="detail-cedula">-</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Zona / Asiento</span>
+                        <span class="detail-value">
+                            <span class="badge-zone" id="detail-zone">VIP</span>
+                            <span id="detail-seat" style="margin-left: 0.4rem;">A-01</span>
+                        </span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="detail-label">Puerta Asignada</span>
+                        <span class="detail-value" id="detail-gate" style="color: var(--color-cyan);">-</span>
+                    </div>
+                    <div class="detail-item" style="grid-column: span 2;">
+                        <span class="detail-label">Código de Boleto</span>
+                        <span class="detail-value" id="detail-code" style="font-family: monospace; color: #fbbf24;">-</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bitácora de Accesos Recientes -->
+            <div>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                    <span style="font-size: 0.9rem; font-weight: 700; color: var(--text-secondary);">📋 Historial Reciente</span>
+                    <button class="btn btn-sm btn-secondary" id="btn-clear-log" style="padding: 0.2rem 0.5rem; font-size: 0.72rem;">Limpiar</button>
+                </div>
+                
+                <div class="log-container">
+                    <table class="log-table">
+                        <thead>
+                            <tr>
+                                <th>Hora</th>
+                                <th>Código</th>
+                                <th>Titular</th>
+                                <th>Zona</th>
+                                <th>Estado</th>
+                            </tr>
+                        </thead>
+                        <tbody id="log-tbody">
+                            <!-- Los registros se insertarán aquí dinámicamente -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Banco de Pruebas Rápido (Generador de QRs para probar la app sin depender de otros) -->
+    <section class="test-section">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <div>
+                <h3 style="font-size: 1rem; color: #fff;">🧪 Banco de Pruebas Rápido para Gancino</h3>
+                <p style="font-size: 0.8rem; color: var(--text-secondary);">Haz clic en cualquier boleto para probar la validación directa o ver su código QR para escanearlo con la cámara:</p>
+            </div>
+            <button class="btn btn-sm btn-secondary" id="btn-reset-db">🔄 Reiniciar Datos</button>
+        </div>
+
+        <div class="test-grid" id="test-tickets-grid">
+            <!-- Botones de boletos de prueba inyectados por JS -->
+        </div>
+    </section>
+
+    <!-- Modal de Código QR en Pantalla -->
+    <div class="modal" id="qr-modal">
+        <div class="modal-content">
+            <h3 style="color: #fff; margin-bottom: 0.25rem;" id="modal-ticket-title">Boleto QR</h3>
+            <p style="font-size: 0.85rem; color: var(--text-secondary);" id="modal-ticket-subtitle">Apunta tu cámara o usa este código</p>
+            
+            <div id="modal-qr-container"></div>
+            
+            <p style="font-family: monospace; font-size: 1.1rem; color: var(--color-cyan); margin-bottom: 1rem;" id="modal-ticket-code">TKT-XXXX</p>
+            
+            <div style="display: flex; gap: 0.5rem; justify-content: center;">
+                <button class="btn" id="modal-btn-scan-directly">⚡ Simular Escaneo Directo</button>
+                <button class="btn btn-secondary" id="modal-btn-close">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts de la Aplicación -->
+    <script src="mock-data.js"></script>
+    <script src="audio.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
